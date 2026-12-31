@@ -148,8 +148,10 @@ Data:
   -workspaces                                 Fetch all workspaces
   -issues "page=<n> limit=<n> ..."            Fetch dashboard vulnerabilities for a workspace (default: page=1, limit=100)
                                               Supported options: severity, dateFrom, dateTo
-  -secrets "page=<number> limit=<number> runId=<id> version=<n>"
+  -secrets "page=<number> limit=<number> runId=<id> version=<n> secretType=<type>"
                                               Fetch all secrets for a workspace (default: page=1, limit=100)
+                                              Supported options: page, limit, runId, version, lastScannedOn, dateFrom, dateTo, search, secretType
+                                              Example: -secrets "page=1 limit=50 secretType='Stripe Secret Key'"
   -recon "field=<name> page=<number> limit=<number> runId=<id> version=<n>"
                                               Fetch the reconnaissance data (default: page=1, limit=100)
                                               Example: -recon "field=extractedUrls page=3 limit=50"
@@ -241,6 +243,7 @@ Default is `page=1` and `limit=100` if omitted. (Max limit: 5000 per page)
 
 ```bash
 jsmon -secrets "page=1 limit=100" -wksp YOUR_WORKSPACE_ID
+jsmon -secrets "page=1 limit=50 secretType='Stripe Secret Key'" -wksp YOUR_WORKSPACE_ID
 ```
 
 ### Dashboard vulnerabilities (`-issues`)
@@ -339,6 +342,7 @@ jsmon -u "https://example.com/script.js" -wksp YOUR_WORKSPACE_ID
 # Reconnaissance
 jsmon -recon "field=emails page=1" -wksp YOUR_WORKSPACE_ID
 jsmon -recon "field=allAwsAssets page=1" -wksp YOUR_WORKSPACE_ID
+jsmon -secrets "page=1 limit=50 secretType='Stripe Secret Key'" -wksp YOUR_WORKSPACE_ID
 jsmon -issues "page=1 limit=20 severity=critical,high" -wksp YOUR_WORKSPACE_ID
 
 # Filter and reverse search

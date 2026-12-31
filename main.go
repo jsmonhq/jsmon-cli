@@ -481,49 +481,9 @@ func Main() {
 			fmt.Fprintf(os.Stderr, "Error: Workspace ID is required. Use -wksp flag or set JSMON_WORKSPACE_ID environment variable\n")
 			os.Exit(1)
 		}
-		// Parse page and limit parameters (format: "page=<number> limit=<number>"), default to page=1 and limit=100 if not provided
-		page := 1
-		limit := 100
-		secretsOptions := api.SecretsQueryOptions{}
-		if secretsValue != "" {
-			parsedOptions := parseKeyValueOptions(secretsValue)
-			if value := parsedOptions["page"]; value != "" {
-				parsedPage, err := parsePositiveInt(value, "page")
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "Error: Invalid page number format. Use -secrets \"page=<number>\" (e.g., -secrets \"page=2\")\n\n")
-					showUsage()
-					os.Exit(1)
-				}
-				page = parsedPage
-			}
-			if value := parsedOptions["limit"]; value != "" {
-				parsedLimit, err := parsePositiveInt(value, "limit")
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "Error: Invalid limit format. Use -secrets \"limit=<number>\" (e.g., -secrets \"limit=50\")\n\n")
-					showUsage()
-					os.Exit(1)
-				}
-				limit = parsedLimit
-			}
-			secretsOptions.RunID = parsedOptions["runid"]
-			secretsOptions.Version = parsedOptions["version"]
-			secretsOptions.LastScannedOn = parsedOptions["lastscannedon"]
-			secretsOptions.FormDate = parsedOptions["formdate"]
-			if secretsOptions.FormDate == "" {
-				secretsOptions.FormDate = parsedOptions["fromdate"]
-			}
-			if secretsOptions.FormDate == "" {
-				secretsOptions.FormDate = parsedOptions["datefrom"]
-			}
-			secretsOptions.ToDate = parsedOptions["todate"]
-			if secretsOptions.ToDate == "" {
-				secretsOptions.ToDate = parsedOptions["dateto"]
-			}
-			secretsOptions.Search = parsedOptions["search"]
-		}
-		secretsOptions.Limit = fmt.Sprintf("%d", limit)
-		if secretsOptions.Version != "" && secretsOptions.RunID == "" {
-			fmt.Fprintf(os.Stderr, "Error: version requires runId. Use -secrets \"runId=<id> version=<number>\"\n\n")
+		page, secretsOptions, err := parseSecretsOptions(secretsValue)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n\n", err)
 			showUsage()
 			os.Exit(1)
 		}
@@ -895,8 +855,10 @@ func showUsage() {
 	fmt.Fprintf(os.Stderr, "  -issues \"page=<n> limit=<n> ...\"            Fetch dashboard vulnerabilities for a workspace (default: page=1, limit=100)\n")
 	fmt.Fprintf(os.Stderr, "                                              Supported options: severity, dateFrom, dateTo\n")
 	fmt.Fprintf(os.Stderr, "                                              Example: -issues \"page=1 limit=20 severity=critical,high dateFrom=2026-04-01 dateTo=2026-04-14\"\n")
-	fmt.Fprintf(os.Stderr, "  -secrets \"page=<number> limit=<number> runId=<id> version=<n>\"\n")
+	fmt.Fprintf(os.Stderr, "  -secrets \"page=<number> limit=<number> runId=<id> version=<n> secretType=<type>\"\n")
 	fmt.Fprintf(os.Stderr, "                                              Fetch all secrets for a workspace (default: page=1, limit=100)\n")
+	fmt.Fprintf(os.Stderr, "                                              Supported options: page, limit, runId, version, lastScannedOn, dateFrom, dateTo, search, secretType\n")
+	fmt.Fprintf(os.Stderr, "                                              Example: -secrets \"page=1 limit=50 secretType='Stripe Secret Key'\"\n")
 	fmt.Fprintf(os.Stderr, "  -recon \"field=<name> page=<number> limit=<number> runId=<id> version=<n>\"\n")
 	fmt.Fprintf(os.Stderr, "                                              Fetch the reconnaissance data (default: page=1, limit=100)\n")
 	fmt.Fprintf(os.Stderr, "                                              Example: -recon \"field=extractedUrls page=3 limit=50\"\n\n")
@@ -959,20 +921,109 @@ func looksLikeKeyValueArg(arg string) bool {
 	return arg != "" && !strings.HasPrefix(arg, "-") && strings.Contains(arg, "=")
 }
 
+type kvToken struct {
+	text   string
+	quoted bool
+}
+
+func tokenizeKeyValueOptions(raw string) []kvToken {
+	var tokens []kvToken
+	n := len(raw)
+	i := 0
+	for i < n {
+		for i < n && (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\n' || raw[i] == '\r') {
+			i++
+		}
+		if i >= n {
+			break
+		}
+		var b strings.Builder
+		quoted := false
+		for i < n && raw[i] != ' ' && raw[i] != '\t' && raw[i] != '\n' && raw[i] != '\r' {
+			ch := raw[i]
+			if ch == '\'' || ch == '"' {
+				if end := strings.IndexByte(raw[i+1:], ch); end >= 0 {
+					quoted = true
+					b.WriteString(raw[i+1 : i+1+end])
+					i += end + 2
+					continue
+				}
+			}
+			b.WriteByte(ch)
+			i++
+		}
+		tokens = append(tokens, kvToken{text: b.String(), quoted: quoted})
+	}
+	return tokens
+}
+
 func parseKeyValueOptions(raw string) map[string]string {
 	options := make(map[string]string)
-	for _, part := range strings.Fields(strings.TrimSpace(raw)) {
-		kv := strings.SplitN(part, "=", 2)
-		if len(kv) != 2 {
+	lastKey := ""
+	lastQuoted := false
+	for _, tok := range tokenizeKeyValueOptions(strings.TrimSpace(raw)) {
+		if eqIdx := strings.IndexByte(tok.text, '='); eqIdx > 0 && !strings.ContainsAny(tok.text[:eqIdx], " \t\n\r") {
+			key := strings.ToLower(strings.TrimSpace(tok.text[:eqIdx]))
+			value := strings.TrimSpace(tok.text[eqIdx+1:])
+			if key != "" && value != "" {
+				options[key] = value
+				lastKey = key
+				lastQuoted = tok.quoted
+			} else {
+				lastKey = ""
+				lastQuoted = false
+			}
 			continue
 		}
-		key := strings.ToLower(strings.TrimSpace(kv[0]))
-		value := strings.TrimSpace(kv[1])
-		if key != "" && value != "" {
-			options[key] = value
+		if lastKey != "" && !lastQuoted && tok.text != "" {
+			options[lastKey] += " " + tok.text
 		}
 	}
 	return options
+}
+
+func parseSecretsOptions(raw string) (int, api.SecretsQueryOptions, error) {
+	page := 1
+	limit := 100
+	options := api.SecretsQueryOptions{}
+	if raw != "" {
+		parsedOptions := parseKeyValueOptions(raw)
+		if value := parsedOptions["page"]; value != "" {
+			parsedPage, err := parsePositiveInt(value, "page")
+			if err != nil {
+				return 0, options, fmt.Errorf("Invalid page number format. Use -secrets \"page=<number>\" (e.g., -secrets \"page=2\")")
+			}
+			page = parsedPage
+		}
+		if value := parsedOptions["limit"]; value != "" {
+			parsedLimit, err := parsePositiveInt(value, "limit")
+			if err != nil {
+				return 0, options, fmt.Errorf("Invalid limit format. Use -secrets \"limit=<number>\" (e.g., -secrets \"limit=50\")")
+			}
+			limit = parsedLimit
+		}
+		options.RunID = parsedOptions["runid"]
+		options.Version = parsedOptions["version"]
+		options.LastScannedOn = parsedOptions["lastscannedon"]
+		options.FormDate = parsedOptions["formdate"]
+		if options.FormDate == "" {
+			options.FormDate = parsedOptions["fromdate"]
+		}
+		if options.FormDate == "" {
+			options.FormDate = parsedOptions["datefrom"]
+		}
+		options.ToDate = parsedOptions["todate"]
+		if options.ToDate == "" {
+			options.ToDate = parsedOptions["dateto"]
+		}
+		options.Search = parsedOptions["search"]
+		options.SecretType = parsedOptions["secrettype"]
+	}
+	options.Limit = fmt.Sprintf("%d", limit)
+	if options.Version != "" && options.RunID == "" {
+		return 0, options, fmt.Errorf("version requires runId. Use -secrets \"runId=<id> version=<number>\"")
+	}
+	return page, options, nil
 }
 
 func parseCSVValues(value string) []string {
