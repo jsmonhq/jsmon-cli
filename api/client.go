@@ -1049,6 +1049,7 @@ type SecretsQueryOptions struct {
 	ToDate        string
 	Limit         string
 	Search        string
+	SecretType    string
 }
 
 // IssueRecord represents a single vulnerability row from the dashboard /vulnerability API.
@@ -1159,6 +1160,9 @@ func (c *Client) GetSecrets(workspaceID string, page int, options SecretsQueryOp
 	}
 	if options.Search != "" {
 		endpoint += "&search=" + url.QueryEscape(options.Search)
+	}
+	if secretType := strings.TrimSpace(options.SecretType); secretType != "" {
+		endpoint += "&secretType=" + url.QueryEscape(secretType)
 	}
 
 	req, err := http.NewRequest("GET", endpoint, nil)
