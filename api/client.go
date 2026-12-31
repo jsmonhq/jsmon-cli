@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // APIError represents an error from the Jsmon API
@@ -64,7 +65,10 @@ func (e *APIError) IsAuthError() bool {
 		strings.Contains(message, "api key") && (strings.Contains(message, "invalid") || strings.Contains(message, "wrong"))
 }
 
-const APIBaseURL = "https://api.jsmon.sh/api/v2"
+const (
+	APIBaseURL         = "https://api.jsmon.sh/api/v2"
+	DefaultHTTPTimeout = 60 * time.Second
+)
 
 // Client handles API communication
 type Client struct {
@@ -107,9 +111,11 @@ func NewClient(apiKey string, headers map[string]string) *Client {
 		headers = make(map[string]string)
 	}
 	return &Client{
-		APIKey:     apiKey,
-		HTTPClient: &http.Client{},
-		Headers:    headers,
+		APIKey: apiKey,
+		HTTPClient: &http.Client{
+			Timeout: DefaultHTTPTimeout,
+		},
+		Headers: headers,
 	}
 }
 
