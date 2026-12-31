@@ -1150,7 +1150,7 @@ func (c *Client) GetSecrets(workspaceID string, page int, options SecretsQueryOp
 		endpoint += "&lastScannedOn=" + url.QueryEscape(options.LastScannedOn)
 	}
 	if options.FormDate != "" {
-		endpoint += "&formDate=" + url.QueryEscape(options.FormDate)
+		endpoint += "&dateFrom=" + url.QueryEscape(options.FormDate)
 	}
 	if options.ToDate != "" {
 		endpoint += "&toDate=" + url.QueryEscape(options.ToDate)

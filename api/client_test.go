@@ -87,7 +87,7 @@ func TestGetSecrets(t *testing.T) {
 				"runId":         "run-123",
 				"version":       "3",
 				"lastScannedOn": "7d",
-				"formDate":      "2026-04-01",
+				"dateFrom":      "2026-04-01",
 				"toDate":        "2026-04-14",
 				"limit":         "25",
 				"search":        "sk_live",
@@ -103,7 +103,7 @@ func TestGetSecrets(t *testing.T) {
 			client.HTTPClient = &http.Client{
 				Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					capturedReq = req
-					body := `{"data":[{"moduleName":"Stripe Secret Key","matchedWord":"redacted","severity":"high","createdAt":"2026-04-01T00:00:00Z"}],"secretTypes":[{"category":"payment_services","label":"Payment Services","items":[{"value":"Stripe Secret Key","label":"Stripe Secret Key","category":"payment_services"}]}],"pagination":{"currentPage":1,"totalItems":1,"totalPages":1,"itemsPerPage":50,"hasNextPage":false,"hasPreviousPage":false}}`
+					body := `{"data":[{"moduleName":"Stripe Secret Key","matchedWord":"redacted","severity":"high","createdAt":"2026-04-01T00:00:00Z"}],"secretTypes":["Stripe Secret Key","Open AI API key"],"pagination":{"currentPage":1,"totalItems":1,"totalPages":1,"itemsPerPage":50,"hasNextPage":false,"hasPreviousPage":false}}`
 					return &http.Response{
 						StatusCode: http.StatusOK,
 						Header:     make(http.Header),
