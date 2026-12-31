@@ -926,7 +926,6 @@ type kvToken struct {
 	quoted bool
 }
 
-// Tokenize key=value options while keeping quoted values with spaces intact.
 func tokenizeKeyValueOptions(raw string) []kvToken {
 	var tokens []kvToken
 	n := len(raw)
